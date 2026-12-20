@@ -7,7 +7,7 @@ import { webBase } from "./auth.ts";
 import { NotFastForward, RemoteError } from "./remote.ts";
 import { codedRemoteError, SyncError } from "./errors.ts";
 import type { CommitFile, CommitInfo, CommitRequest, CommitResult, Relation, Remote, TreeEntry, WebLink } from "./remote.ts";
-import { gitBlobSha, pool, sleep } from "./util.ts";
+import { gitBlobSha, objectFormatForSha, pool, sleep } from "./util.ts";
 
 export type { CommitInfo, TreeEntry } from "./remote.ts";
 
@@ -505,7 +505,7 @@ export class GitHub implements Remote {
 		if (!e || e.type !== "file" || !e.sha) return null;
 		const data = await this.getBlob(e.sha);
 		// An older version shown or restored must be the stored bytes exactly.
-		if ((await gitBlobSha(data)) !== e.sha.toLowerCase()) throw new SyncError("incompleteDownload", { path, host: "GitHub", bytes: data.byteLength });
+		if ((await gitBlobSha(data, objectFormatForSha(e.sha))) !== e.sha.toLowerCase()) throw new SyncError("incompleteDownload", { path, host: "GitHub", bytes: data.byteLength });
 		return data;
 	}
 }

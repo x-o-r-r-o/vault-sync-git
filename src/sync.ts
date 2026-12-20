@@ -26,7 +26,8 @@ import type {
 	SyncState,
 	VaultSyncSettings,
 } from "./types.ts";
-import { asText, conflictCopyPath, encodeText, errMsg, gitBlobSha, isHiddenPath, pool, portableNameProblem, sleep } from "./util.ts";
+import { asText, conflictCopyPath, encodeText, errMsg, gitBlobSha, isHiddenPath, objectFormatForSha, pool, portableNameProblem, sleep } from "./util.ts";
+import type { ObjectFormat } from "./util.ts";
 import { parsePointer } from "./lfs.ts";
 import { configPatterns } from "./scope-config.ts";
 import { t } from "./i18n.ts";
@@ -210,6 +211,7 @@ export class SyncEngine {
 	private host: SyncHost;
 	private opts: SyncOptions = {};
 	private codec: Codec = PLAIN;
+	private objectFormat: ObjectFormat = "sha1";
 	private markerToAdd: string | null = null;
 	private assertUnchanged: (path: string) => Promise<void> = async () => {};
 	/** Set after repeated "behind" answers: the branch really was moved back, so treat it like a rewrite. */
@@ -246,7 +248,15 @@ export class SyncEngine {
 	}
 
 	private loadCodec() {
-		this.codec = this.pinnedCodec ?? this.host.codec?.() ?? PLAIN;
+		const base = this.pinnedCodec ?? this.host.codec?.() ?? PLAIN;
+		this.codec = base.withObjectFormat(this.objectFormat);
+	}
+
+	private setObjectFormat(sha: string | null) {
+		if (sha && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(sha)) {
+			this.objectFormat = objectFormatForSha(sha);
+		}
+		this.loadCodec();
 	}
 
 	/** Repository path of a vault path (for history lookups). */
@@ -275,6 +285,7 @@ export class SyncEngine {
 	/** File content as stored at `ref`, decoded (decrypted) for display or restore. */
 	async readRemoteFile(path: string, ref: string): Promise<ArrayBuffer | null> {
 		this.loadCodec();
+		this.setObjectFormat(ref);
 		const data = await this.gh.getFileAt(await this.codec.encodePath(path), ref);
 		return data ? this.codec.decode(path, data) : null;
 	}
@@ -282,6 +293,7 @@ export class SyncEngine {
 	/** Decoded file list of a commit: vault path → stored entry. */
 	async filesAt(commit: string, scope = this.buildScope(false)): Promise<Map<string, RemoteEntry & { size: number }>> {
 		this.loadCodec();
+		this.setObjectFormat(commit);
 		const out = new Map<string, RemoteEntry & { size: number }>();
 		for (const e of await this.gh.listTree(await this.gh.getCommitTree(commit))) {
 			if (e.type !== "blob" || (e.mode !== "100644" && e.mode !== "100755")) continue;
@@ -380,7 +392,7 @@ export class SyncEngine {
 
 	private async verifiedBlob(sha: string, path: string): Promise<ArrayBuffer> {
 		const data = await this.gh.getBlob(sha, this.blobHints.get(sha));
-		if (/^[0-9a-f]{40}$/i.test(sha) && (await gitBlobSha(data)) !== sha.toLowerCase()) {
+		if (/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(sha) && (await gitBlobSha(data, objectFormatForSha(sha))) !== sha.toLowerCase()) {
 			throw new SyncError("incompleteDownload", { path, host: this.gh.label, bytes: data.byteLength });
 		}
 		return data;
@@ -633,6 +645,9 @@ export class SyncEngine {
 			this.pinnedCodec = this.host.codec?.() ?? PLAIN;
 		}
 		try {
+			// The branch head reveals whether blob IDs use SHA-1 or SHA-256. Determine this before the
+			// local disk walk because local cache hashes use the same object format as remote blob IDs.
+			this.setObjectFormat(await this.gh.getRef(this.s.branch));
 			return await this.runWithRetries(mode, opts);
 		} finally {
 			if (outer) {
@@ -949,6 +964,7 @@ export class SyncEngine {
 			throw new SyncError("branchMissing", { branch: this.s.branch, repo: `${this.s.owner}/${this.s.repo}` });
 		}
 		if (!head && initIfEmpty) head = await this.initRemote();
+		this.setObjectFormat(head);
 
 		// Safety: never act on a remote state older than the one we already synced, and never
 		// infer deletions across a rewritten history.
@@ -1767,7 +1783,7 @@ export class SyncEngine {
 					const plain = u.data ?? (await this.io.read(u.path));
 					u.data = undefined;
 					const stored = await codec.encode(u.path, plain);
-					u.sha = await gitBlobSha(stored);
+					u.sha = await gitBlobSha(stored, this.objectFormat);
 					return stored;
 				},
 				// Inline text is byte-exact whenever the stored bytes are valid UTF-8 (asText checks).
