@@ -2,13 +2,19 @@
 
 const encoder = new TextEncoder();
 
-/** Git blob object id: sha1("blob <size>\0" + content). */
-export async function gitBlobSha(data: ArrayBuffer): Promise<string> {
+export type ObjectFormat = "sha1" | "sha256";
+
+export function objectFormatForSha(sha: string): ObjectFormat {
+	return /^[0-9a-f]{64}$/i.test(sha) ? "sha256" : "sha1";
+}
+
+/** Git blob object id: hash("blob <size>\0" + content) using the repository's object format. */
+export async function gitBlobSha(data: ArrayBuffer, format: ObjectFormat = "sha1"): Promise<string> {
 	const header = encoder.encode(`blob ${data.byteLength}\0`);
 	const buf = new Uint8Array(header.length + data.byteLength);
 	buf.set(header, 0);
 	buf.set(new Uint8Array(data), header.length);
-	const digest = await crypto.subtle.digest("SHA-1", buf);
+	const digest = await crypto.subtle.digest(format === "sha256" ? "SHA-256" : "SHA-1", buf);
 	return Array.from(new Uint8Array(digest), (x) => x.toString(16).padStart(2, "0")).join("");
 }
 

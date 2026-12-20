@@ -16,7 +16,7 @@ import type { PluginValue, ViewUpdate } from "@codemirror/view";
 import type { SyncHost } from "./sync.ts";
 import type { CommitInfo } from "./remote.ts";
 import { parsePointer } from "./lfs.ts";
-import { asText, errMsg, gitBlobSha } from "./util.ts";
+import { asText, errMsg, gitBlobSha, objectFormatForSha } from "./util.ts";
 import { commitDevice, computeHunks, hunkAt, nextHunk, revertEdit, traceLine } from "./change-diff.ts";
 import type { Hunk, LineTrace } from "./change-diff.ts";
 import { t } from "./i18n.ts";
@@ -232,7 +232,7 @@ export class ChangeMarkers {
 		const codec = host.codec?.();
 		if (!cachedSame && codec?.transformsContent) return null;
 		const data = await this.src.app.vault.adapter.readBinary(path);
-		if (!cachedSame && (await gitBlobSha(data)) !== sha.toLowerCase()) return null;
+		if (!cachedSame && (await gitBlobSha(data, objectFormatForSha(sha))) !== sha.toLowerCase()) return null;
 		if (data.byteLength > MAX_BYTES) return null;
 		return asText(path, data)?.replace(/\r\n/g, "\n") ?? null;
 	}
@@ -243,7 +243,7 @@ export class ChangeMarkers {
 		const hint = head ? { path: codec ? await codec.encodePath(path) : path, ref: head } : undefined;
 		const raw = await host.gh.getBlob(sha, hint);
 		// Same check as the sync: a truncated download must never become the base.
-		if (/^[0-9a-f]{40}$/i.test(sha) && (await gitBlobSha(raw)) !== sha.toLowerCase()) throw new Error("incomplete download");
+		if (/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(sha) && (await gitBlobSha(raw, objectFormatForSha(sha))) !== sha.toLowerCase()) throw new Error("incomplete download");
 		// Encryption adds a little; anything far bigger isn't worth marking.
 		if (raw.byteLength > 2 * MAX_BYTES) return null;
 		// A large-file (LFS) pointer is tiny; the file behind it may not be.

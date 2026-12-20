@@ -62,3 +62,18 @@ test("codec: storedSha matches the stored blob; prefix + encryption compose", as
 	assert.equal(await plain.storedSha("a", data), await gitBlobSha(data));
 	assert.equal(await plain.encodePath("x/y.md"), "x/y.md");
 });
+
+test("git blob IDs support SHA-1 and SHA-256 repositories", async () => {
+	const { createHash } = await import("node:crypto");
+	const data = ab("hello\n");
+	const sha1 = await gitBlobSha(data, "sha1");
+	const sha256 = await gitBlobSha(data, "sha256");
+	assert.equal(sha1, createHash("sha1").update(Buffer.from("blob 6\0hello\n")).digest("hex"));
+	assert.equal(sha256, createHash("sha256").update(Buffer.from("blob 6\0hello\n")).digest("hex"));
+	assert.equal(sha1.length, 40);
+	assert.equal(sha256.length, 64);
+
+	const plainSha256 = new Codec([], "sha256");
+	assert.equal(await plainSha256.storedSha("a.md", data), sha256);
+	assert.equal(plainSha256.fingerprint, "objects:sha256");
+});

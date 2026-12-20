@@ -3,6 +3,7 @@
 // With no layers it is the identity, and plain sync is unchanged.
 
 import { gitBlobSha } from "./util.ts";
+import type { ObjectFormat } from "./util.ts";
 
 export interface Layer {
 	/** Part of the sync baseline identity: changing layers starts a fresh (non-deleting) baseline. */
@@ -27,12 +28,19 @@ export class Codec {
 	readonly transformsContent: boolean;
 	readonly transformsPaths: boolean;
 	readonly layers: Layer[];
-	constructor(layers: Layer[] = []) {
+	readonly objectFormat: ObjectFormat;
+	constructor(layers: Layer[] = [], objectFormat: ObjectFormat = "sha1") {
 		this.layers = layers;
 		this.id = layers.map((l) => l.id).filter(Boolean).join("+");
-		this.fingerprint = layers.map((l) => l.fingerprint ?? l.id).filter(Boolean).join("+");
+		const transformFingerprint = layers.map((l) => l.fingerprint ?? l.id).filter(Boolean).join("+");
+		this.fingerprint = objectFormat === "sha256" ? (transformFingerprint ? `${transformFingerprint}+objects:sha256` : "objects:sha256") : transformFingerprint;
 		this.transformsContent = layers.some((l) => l.transformsContent);
 		this.transformsPaths = layers.some((l) => l.transformsPaths);
+		this.objectFormat = objectFormat;
+	}
+
+	withObjectFormat(format: ObjectFormat): Codec {
+		return format === this.objectFormat ? this : new Codec(this.layers, format);
 	}
 
 	has(prefix: string): boolean {
@@ -66,7 +74,7 @@ export class Codec {
 
 	/** Git blob sha of the file as it is (or would be) stored in the repository. */
 	async storedSha(path: string, data: ArrayBuffer): Promise<string> {
-		return gitBlobSha(this.transformsContent ? await this.run(path, data, false) : data);
+		return gitBlobSha(this.transformsContent ? await this.run(path, data, false) : data, this.objectFormat);
 	}
 
 	encode(path: string, data: ArrayBuffer): Promise<ArrayBuffer> {
