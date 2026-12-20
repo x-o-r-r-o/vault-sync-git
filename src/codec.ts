@@ -32,7 +32,8 @@ export class Codec {
 	constructor(layers: Layer[] = [], objectFormat: ObjectFormat = "sha1") {
 		this.layers = layers;
 		this.id = layers.map((l) => l.id).filter(Boolean).join("+");
-		this.fingerprint = layers.map((l) => l.fingerprint ?? l.id).filter(Boolean).join("+");
+		const transformFingerprint = layers.map((l) => l.fingerprint ?? l.id).filter(Boolean).join("+");
+		this.fingerprint = objectFormat === "sha256" ? (transformFingerprint ? `${transformFingerprint}+objects:sha256` : "objects:sha256") : transformFingerprint;
 		this.transformsContent = layers.some((l) => l.transformsContent);
 		this.transformsPaths = layers.some((l) => l.transformsPaths);
 		this.objectFormat = objectFormat;

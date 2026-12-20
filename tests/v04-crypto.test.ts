@@ -75,4 +75,5 @@ test("git blob IDs support SHA-1 and SHA-256 repositories", async () => {
 
 	const plainSha256 = new Codec([], "sha256");
 	assert.equal(await plainSha256.storedSha("a.md", data), sha256);
+	assert.equal(plainSha256.fingerprint, "objects:sha256");
 });

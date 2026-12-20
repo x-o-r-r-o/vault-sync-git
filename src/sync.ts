@@ -647,6 +647,7 @@ export class SyncEngine {
 		try {
 			// The branch head reveals whether blob IDs use SHA-1 or SHA-256. Determine this before the
 			// local disk walk because local cache hashes use the same object format as remote blob IDs.
+			this.objectFormat = "sha1";
 			this.setObjectFormat(await this.gh.getRef(this.s.branch));
 			return await this.runWithRetries(mode, opts);
 		} finally {
