@@ -84,7 +84,7 @@ import { dropRemovedHosts, isKnownProvider, mainSyncBlocked, removedHostNotice, 
 import { fetchRegistry, findPluginNeeds, installPlugin, obsidianFetch } from "./pluginsync.ts";
 import { localizeError, skippedLines, syncProblems } from "./errors.ts";
 import type { SyncOutcome } from "./errors.ts";
-import { asText, conflictCopyOriginal, errMsg, portableNameProblem, redactSecrets, restoredCopyPath, sleep, stamp, tokenLooksLike, urlHost } from "./util.ts";
+import { asText, combinePendingPaths, conflictCopyOriginal, errMsg, portableNameProblem, redactSecrets, restoredCopyPath, sleep, stamp, tokenLooksLike, urlHost } from "./util.ts";
 
 type Trigger = "manual" | "startup" | "change" | "interval" | "resume" | "background" | "open" | "close";
 type Status = "idle" | "syncing" | "ok" | "error" | "offline" | "conflict" | "paused";
@@ -1425,9 +1425,12 @@ export default class VaultSyncPlugin extends Plugin implements SyncHost {
 	}
 	/** Files edited on this device since the last sync (cheap: cached stats and vault events). */
 	pendingLocalPaths(): Set<string> {
-		const pending = new Set(this.engine.quickLocalPending());
-		for (const p of this.dirty.keys()) pending.add(p);
-		return pending;
+		return combinePendingPaths(
+			this.engine.quickLocalPending(),
+			this.dirty,
+			this.state.base,
+			(path) => this.app.vault.getAbstractFileByPath(path) instanceof TFile,
+		);
 	}
 
 	// ---------------- triggers ----------------

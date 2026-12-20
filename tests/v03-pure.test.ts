@@ -2,12 +2,30 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decide, detectRenames } from "../src/plan.ts";
 import { mergeJson, mergeMarkdown, smartMerge } from "../src/smartmerge.ts";
+import { combinePendingPaths } from "../src/util.ts";
 
 const M = (o: Record<string, string>) => new Map(Object.entries(o));
 const plan = (b: Record<string, string>, l: Record<string, string>, r: Record<string, string>) => {
 	const L = M(l), R = M(r);
 	return detectRenames(decide(b, L, R, "sync").decisions, b, L, R);
 };
+
+test("pending paths discard deleted, never-synced vault events but keep deletions", () => {
+	const dirty = new Map([
+		["transient.md", 1],
+		["deleted.md", 2],
+		["new.md", 3],
+	]);
+	const pending = combinePendingPaths(
+		["deleted.md"],
+		dirty,
+		{ "deleted.md": "baseline-sha" },
+		(path) => path === "new.md",
+	);
+
+	assert.deepEqual([...pending].sort(), ["deleted.md", "new.md"]);
+	assert.deepEqual([...dirty.keys()].sort(), ["deleted.md", "new.md"]);
+});
 
 test("renames: remote rename becomes a local move", () => {
 	const d = plan({ "a.md": "X" }, { "a.md": "X" }, { "b.md": "X" });
