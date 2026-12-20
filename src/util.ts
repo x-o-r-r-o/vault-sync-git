@@ -40,6 +40,23 @@ export function isHiddenPath(path: string): boolean {
 	return path.split("/").some((seg) => seg.startsWith("."));
 }
 
+export function combinePendingPaths(
+	localPending: Iterable<string>,
+	dirty: Map<string, number>,
+	baseline: Record<string, string>,
+	hasLocalFile: (path: string) => boolean,
+): Set<string> {
+	const pending = new Set(localPending);
+	for (const path of dirty.keys()) {
+		if (!Object.prototype.hasOwnProperty.call(baseline, path) && !hasLocalFile(path)) {
+			dirty.delete(path);
+			continue;
+		}
+		pending.add(path);
+	}
+	return pending;
+}
+
 export function parentDir(path: string): string {
 	const i = path.lastIndexOf("/");
 	return i < 0 ? "" : path.slice(0, i);
